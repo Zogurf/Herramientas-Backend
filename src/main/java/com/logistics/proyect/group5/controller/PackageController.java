@@ -1,6 +1,7 @@
 package com.logistics.proyect.group5.controller;
 
 import com.logistics.proyect.group5.dto.CreatePackageRequest;
+import com.logistics.proyect.group5.dto.CreatePackageFromOrderRequest;
 import com.logistics.proyect.group5.dto.PackageResponse;
 import com.logistics.proyect.group5.dto.UpdatePackageStatusRequest;
 import com.logistics.proyect.group5.model.User;
@@ -28,6 +29,16 @@ public class PackageController {
             @AuthenticationPrincipal User user) {
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(packageService.create(request, user.getId()));
+    }
+
+    @PostMapping("/from-order/{orderId}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<PackageResponse> createFromOrder(
+            @PathVariable UUID orderId,
+            @Valid @RequestBody CreatePackageFromOrderRequest request,
+            @AuthenticationPrincipal User user) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(packageService.createFromOrder(orderId, request.weightKg(), user.getId()));
     }
 
     @GetMapping

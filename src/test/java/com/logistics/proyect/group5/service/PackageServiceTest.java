@@ -46,8 +46,9 @@ class PackageServiceTest {
         UUID senderId = UUID.randomUUID();
         OffsetDateTime now = OffsetDateTime.parse("2026-11-19T20:00:00Z");
         CreatePackageRequest request = new CreatePackageRequest(
-                "  María Rojas ", "+51912345678", "  Av. Central 123 ",
-                "  Arequipa ", new BigDecimal("12.50"));
+                "  NEXORA Store ", "+51900000000", "  María Rojas ",
+                "+51912345678", "  Av. Central 123 ", "  Arequipa ",
+                new BigDecimal("12.50"), "  Pedido de accesorios ");
 
         when(jdbc.queryForObject(anyString(), anyRowMapper(), any(Object[].class)))
                 .thenAnswer(invocation -> {
@@ -55,31 +56,32 @@ class PackageServiceTest {
                     Object[] parameters = Arrays.copyOfRange(invocation.getArguments(), 2,
                             invocation.getArguments().length);
                     String insertColumns = sql.substring(sql.indexOf("INSERT INTO"), sql.indexOf("RETURNING"));
-                    assertTrue(insertColumns.contains("tracking_code, sender_id, recipient_name"));
+                    assertTrue(insertColumns.contains("tracking_code, sender_id, sender_name, sender_phone"));
                     assertFalse(sql.contains("tracking_code_seq"));
-                    assertFalse(insertColumns.contains("sender_name"));
-                    assertFalse(insertColumns.contains("sender_phone"));
-                    assertFalse(insertColumns.contains("description"));
                     assertEquals(senderId, parameters[1]);
-                    assertEquals("María Rojas", parameters[2]);
-                    assertEquals("+51912345678", parameters[3]);
-                    assertEquals("Av. Central 123", parameters[4]);
-                    assertEquals("Lima", parameters[5]);
-                    assertEquals("Arequipa", parameters[6]);
-                    assertEquals(new BigDecimal("12.50"), parameters[7]);
+                    assertEquals("NEXORA Store", parameters[2]);
+                    assertEquals("+51900000000", parameters[3]);
+                    assertEquals("Pedido de accesorios", parameters[4]);
+                    assertEquals("María Rojas", parameters[5]);
+                    assertEquals("+51912345678", parameters[6]);
+                    assertEquals("Av. Central 123", parameters[7]);
+                    assertEquals("Lima", parameters[8]);
+                    assertEquals("Arequipa", parameters[9]);
+                    assertEquals(new BigDecimal("12.50"), parameters[10]);
 
                     String trackingCode = (String) parameters[0];
                     assertEquals(30, trackingCode.length());
                     assertTrue(trackingCode.matches("NX-[A-F0-9]{27}"));
 
                     ResultSet rs = packageResultSet(id, trackingCode, now);
+                    when(rs.getString("sender_name")).thenReturn("NEXORA Store");
                     return rowMapper(invocation).mapRow(rs, 1);
                 });
 
         PackageResponse response = packageService.create(request, senderId);
 
         assertEquals(id, response.id());
-        assertEquals("María Rojas", response.senderName());
+        assertEquals("NEXORA Store", response.senderName());
         assertEquals("+51900000000", response.senderPhone());
         assertEquals("Destinatario", response.receiverName());
         assertEquals("Lima", response.originCity());
@@ -195,14 +197,18 @@ class PackageServiceTest {
     }
 
     @Test
-    void requestRejectsFieldsThatCannotBePersisted() {
+    void requestAcceptsSenderAndDescriptionFieldsSentByTheFrontend() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
 
-        assertThrows(Exception.class, () -> mapper.readValue("""
-                {"receiverName":"Persona","receiverPhone":"+51912345678",
+        CreatePackageRequest request = mapper.readValue("""
+                {"senderName":"NEXORA","senderPhone":"+51900000000",
+                 "receiverName":"Persona","receiverPhone":"+51912345678",
                  "destinationAddress":"Dirección","destinationCity":"Lima",
-                 "weightKg":1.25,"senderName":"No persistible"}
-                """, CreatePackageRequest.class));
+                 "weightKg":1.25,"description":"Pedido PED-000001"}
+                """, CreatePackageRequest.class);
+
+        assertEquals("NEXORA", request.senderName());
+        assertEquals("Pedido PED-000001", request.description());
     }
 
     @Test

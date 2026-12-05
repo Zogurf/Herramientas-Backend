@@ -266,6 +266,37 @@ CREATE TRIGGER trg_products_updated_at
 BEFORE UPDATE ON store_schema.products
 FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
+-- Store checkout orders are separate from store_schema.orders, which is used by
+-- the legacy tracking-events module.
+CREATE SEQUENCE IF NOT EXISTS public.orders_number_seq START WITH 1;
+
+CREATE TABLE IF NOT EXISTS public.orders (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id UUID NOT NULL REFERENCES auth_schema.users(id),
+    total NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    status VARCHAR(30) NOT NULL DEFAULT 'PENDING',
+    payment_method VARCHAR(30) NOT NULL,
+    payment_status VARCHAR(30) NOT NULL DEFAULT 'PENDING',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    order_number VARCHAR(20) NOT NULL UNIQUE DEFAULT
+        ('PED-' || LPAD(nextval('public.orders_number_seq')::TEXT, 6, '0')),
+    customer_full_name VARCHAR(150),
+    customer_email VARCHAR(150),
+    customer_phone VARCHAR(20),
+    shipping_address VARCHAR(255),
+    shipping_city VARCHAR(100),
+    notes TEXT
+);
+
+CREATE TABLE IF NOT EXISTS public.order_items (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    order_id UUID NOT NULL REFERENCES public.orders(id) ON DELETE CASCADE,
+    product_id UUID NOT NULL REFERENCES store_schema.products(id),
+    quantity INTEGER NOT NULL CHECK (quantity > 0),
+    unit_price NUMERIC(12, 2) NOT NULL,
+    subtotal NUMERIC(12, 2) NOT NULL
+);
+
 -- =============================================================================
 -- 7. LOGISTICS & PARCEL TRACKING (package_schema)
 -- =============================================================================
@@ -282,6 +313,7 @@ CREATE TYPE package_schema.package_status AS ENUM (
 CREATE TABLE IF NOT EXISTS package_schema.packages (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     tracking_code VARCHAR(30) UNIQUE NOT NULL,
+    order_id UUID REFERENCES public.orders(id),
     sender_id UUID REFERENCES auth_schema.users(id) ON DELETE SET NULL,
     recipient_name VARCHAR(150) NOT NULL,
     recipient_phone VARCHAR(20) NOT NULL,
@@ -295,6 +327,10 @@ CREATE TABLE IF NOT EXISTS package_schema.packages (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_packages_order_id
+    ON package_schema.packages(order_id)
+    WHERE order_id IS NOT NULL;
 
 -- Reconciliación idempotente del registro de paquetes para bases existentes.
 ALTER TABLE package_schema.packages ADD COLUMN IF NOT EXISTS sender_name VARCHAR(150);
